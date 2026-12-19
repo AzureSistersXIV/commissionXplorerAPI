@@ -593,8 +593,17 @@ function runTests(): void
     [$status, $body] = requestApi('stats.php');
     assertSameValue(200, $status, 'stats.php returns success');
     $stats = jsonResponse($body);
-    assertSameValue(3, $stats['nsfw']['commissions']['details']['Level0'], 'stats includes newly added commissions after thumbnail generation');
-    assertSameValue(4, $stats['nsfw']['thumbnails']['details']['Level0'], 'stats includes newly generated thumbnails after cache invalidation');
+    assertSameValue(
+        ['Level0', 'NoThumb', 'EmptyArtist'],
+        $stats['0']['artists']['details'],
+        'stats places level 0 artists in level 0'
+    );
+    foreach (['Level1', 'Level2', 'Level3', 'Level4'] as $artist) {
+        $level = (int)str_replace('Level', '', $artist);
+        assertSameValue([$artist], $stats[(string)$level]['artists']['details'], 'stats separates each artist by level');
+    }
+    assertSameValue(3, $stats['0']['commissions']['details']['Level0'], 'stats includes newly added commissions after thumbnail generation');
+    assertSameValue(4, $stats['0']['thumbnails']['details']['Level0'], 'stats includes newly generated thumbnails after cache invalidation');
     clearArtistCache();
     [, $body] = requestApi('artists.php?isNsfw=0');
     assertSameValue(
@@ -775,7 +784,7 @@ function runProfileTests(string $profile): void
         clearFileIndexCache();
         [$status, $body] = requestApi('stats.php');
         assertSameValue(200, $status, 'Chaos: stats stays available when an artist thumbnail directory is missing');
-        assertSameValue(0, jsonResponse($body)['sfw']['thumbnails']['details']['Level4'], 'Chaos: missing thumbnail directory is counted as empty');
+        assertSameValue(0, jsonResponse($body)['4']['thumbnails']['details']['Level4'], 'Chaos: missing thumbnail directory is counted as empty');
         makeDirectory($thumbsRoot . '/Level4');
         file_put_contents($thumbsRoot . '/Level4/a.jpg.webp', 'fixture thumbnail');
         clearFileIndexCache();

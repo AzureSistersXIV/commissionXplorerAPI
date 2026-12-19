@@ -18,39 +18,32 @@ require_once "./utilitaires.php";
 
 // Load artists data from JSON file
 $artists = json_decode(file_get_contents("levels.json"), true);
+$artists = is_array($artists) ? $artists : [];
 $fileIndex = getArtistFileIndex();
 
-$sfw = ["artists" => ["count" => 0, "details" => []], "commissions" => ["count" => 0, "details" => []], "thumbnails" => ["count" => 0, "details" => []]];
-$nsfw = ["artists" => ["count" => 0, "details" => []], "commissions" => ["count" => 0, "details" => []], "thumbnails" => ["count" => 0, "details" => []]];
-
-foreach($artists as $artist => $key){
-	$commsCount = $fileIndex[$artist]['commissions']['file_count'] ?? 0;
-	$thumbsCount = $fileIndex[$artist]['thumbnails']['file_count'] ?? 0;
-
-	if($key){
-		$sfw["artists"]["count"]++;
-		$sfw["artists"]["details"][] = $artist;
-
-		$sfw["commissions"]["count"] += $commsCount;
-		$sfw["commissions"]["details"][$artist] = $commsCount;
-
-		$sfw["thumbnails"]["count"] += $thumbsCount;
-		$sfw["thumbnails"]["details"][$artist] = $thumbsCount;
-	}else{
-		$nsfw["artists"]["count"]++;
-		$nsfw["artists"]["details"][] = $artist;
-
-		$nsfw["commissions"]["count"] += $commsCount;
-		$nsfw["commissions"]["details"][$artist] = $commsCount;
-
-		$nsfw["thumbnails"]["count"] += $thumbsCount;
-		$nsfw["thumbnails"]["details"][$artist] = $thumbsCount;
-	}
+$levels = [];
+for ($level = 0; $level <= MAX_LEVEL; $level++) {
+	$levels[(string)$level] = ["artists" => ["count" => 0, "details" => []], "commissions" => ["count" => 0, "details" => []], "thumbnails" => ["count" => 0, "details" => []]];
 }
 
-$stats = [
-	"sfw" => $sfw,
-	"nsfw" => $nsfw
-];
+foreach($artists as $artist => $level){
+	$commsCount = $fileIndex[$artist]['commissions']['file_count'] ?? 0;
+	$thumbsCount = $fileIndex[$artist]['thumbnails']['file_count'] ?? 0;
+	$level = (int)$level;
 
-sendJsonResponse($stats);
+	if ($level < 0 || $level > MAX_LEVEL) {
+		continue;
+	}
+
+	$levelKey = (string)$level;
+	$levels[$levelKey]["artists"]["count"]++;
+	$levels[$levelKey]["artists"]["details"][] = $artist;
+
+	$levels[$levelKey]["commissions"]["count"] += $commsCount;
+	$levels[$levelKey]["commissions"]["details"][$artist] = $commsCount;
+
+	$levels[$levelKey]["thumbnails"]["count"] += $thumbsCount;
+	$levels[$levelKey]["thumbnails"]["details"][$artist] = $thumbsCount;
+}
+
+sendJsonResponse($levels);
