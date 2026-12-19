@@ -604,6 +604,7 @@ function runTests(): void
     }
     assertSameValue(3, $stats['0']['commissions']['details']['Level0'], 'stats includes newly added commissions after thumbnail generation');
     assertSameValue(4, $stats['0']['thumbnails']['details']['Level0'], 'stats includes newly generated thumbnails after cache invalidation');
+    assertSameValue(100, $stats['0']['content_types']['details']['Level0']['pictures'], 'stats reports pictures percentage for an artist');
     clearArtistCache();
     [, $body] = requestApi('artists.php?isNsfw=0');
     assertSameValue(
