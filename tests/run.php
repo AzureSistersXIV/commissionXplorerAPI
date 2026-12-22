@@ -605,6 +605,17 @@ function runTests(): void
     assertSameValue(3, $stats['0']['commissions']['details']['Level0'], 'stats includes newly added commissions after thumbnail generation');
     assertSameValue(4, $stats['0']['thumbnails']['details']['Level0'], 'stats includes newly generated thumbnails after cache invalidation');
     assertSameValue(100, $stats['0']['content_types']['details']['Level0']['pictures'], 'stats reports pictures percentage for an artist');
+    $fileIndex = json_decode((string)file_get_contents($indexFiles[0]), true);
+    assertSameValue(
+        true,
+        $fileIndex['index']['Level0']['content_types_ready'],
+        'stats caches content-type counts in the shared file metadata index'
+    );
+    assertSameValue(
+        ['pictures' => 3, 'videos' => 0, 'documents' => 0, 'sound' => 0, 'other' => 0],
+        $fileIndex['index']['Level0']['commissions']['content_types'],
+        'stats indexes commission content types without changing the response data'
+    );
     clearArtistCache();
     [, $body] = requestApi('artists.php?isNsfw=0');
     assertSameValue(
@@ -684,6 +695,24 @@ function runProfileTests(string $profile): void
             "Artwork listing: 5,000 files; snapshot %.2f ms; final page %.2f ms\n",
             $listingBuildMs,
             $deepPageMs
+        ));
+        [$statsStatus, $statsBody, $statsColdMs] = timedRequestApi('stats.php');
+        assertSameValue(200, $statsStatus, 'cold stats request succeeds with a large artist collection');
+        $statsResponse = jsonResponse($statsBody);
+        assertSameValue(
+            100,
+            $statsResponse['1']['content_types']['details']['PerfFixture']['pictures'],
+            'stats classifies all files in the large artist collection'
+        );
+        [$statsWarmStatus, $statsWarmBody, $statsWarmMs] = timedRequestApi('stats.php');
+        assertSameValue(200, $statsWarmStatus, 'warm stats request succeeds');
+        assertSameValue($statsBody, $statsWarmBody, 'cached stats preserve the response');
+        assertTrue($statsColdMs < 5000, 'cold stats request completes within 5 seconds');
+        assertTrue($statsWarmMs < 1000, 'warm cached stats request completes within 1 second');
+        fwrite(STDOUT, sprintf(
+            "Stats: cold %.2f ms; warm %.2f ms (5,000 commission files)\n",
+            $statsColdMs,
+            $statsWarmMs
         ));
         removeTree($performanceDirectory);
         unset($artists['PerfFixture']);

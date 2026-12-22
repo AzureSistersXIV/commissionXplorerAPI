@@ -197,10 +197,11 @@ ratios. An invalid or empty `levels.json` is treated as an empty artist list
 and yields an empty JSON array. Artists with no commission images have a
 progress ratio of `0.0`; ratios are capped at `1.0`.
 
-File counts and latest-commission metadata are cached for up to ten minutes to
-avoid rescanning the repositories on every progress, statistics, and latest
-artwork request. The API invalidates this cache when it generates a thumbnail;
-filesystem changes made outside the API may take up to ten minutes to appear.
+File counts, latest-commission metadata, and statistics content-type counts are
+cached for up to ten minutes to avoid rescanning the repositories on every
+progress, statistics, and latest artwork request. The API invalidates this
+cache when it generates a thumbnail; filesystem changes made outside the API
+may take up to ten minutes to appear.
 
 ## Error handling and client expectations
 
@@ -244,8 +245,8 @@ Run a single profile by passing its name:
 Each profile runs the base API regression suite and its own additional checks:
 
 - **Performance** measures cold and warm all-artist progress responses and
-  paginates a synthetic 5,000-file artwork collection, reporting snapshot and
-  deep-page response times.
+  statistics responses, and paginates a synthetic 5,000-file artwork
+  collection, reporting snapshot, deep-page, and cached-stats response times.
 - **SIT** checks HTTP communication between API endpoints and repository data.
 - **UAT** checks the artist browsing, artwork listing, and progress user flows.
 - **QA** checks representative response status, shape, and backward-compatible

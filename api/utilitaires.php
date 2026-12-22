@@ -480,6 +480,48 @@ function newestThumbnail(string $path): ?string
     return $best;
 }
 
+/** Classify a repository file using its extension, then MIME type as a fallback. */
+function getContentType(string $file): string
+{
+    $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+
+    static $typesByExtension = [
+        'pictures' => ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff', 'svg', 'heic', 'heif'],
+        'videos' => ['mp4', 'webm', 'mov', 'avi', 'mkv', 'm4v', 'mpeg', 'mpg'],
+        'documents' => ['pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'md', 'xls', 'xlsx', 'ods', 'csv', 'ppt', 'pptx', 'epub'],
+        'sound' => ['mp3', 'wav', 'ogg', 'flac', 'aac', 'm4a', 'opus', 'wma'],
+    ];
+
+    foreach ($typesByExtension as $type => $extensions) {
+        if (in_array($extension, $extensions, true)) {
+            return $type;
+        }
+    }
+
+    static $finfo = null;
+    static $finfoUnavailable = false;
+    if ($finfo === null && !$finfoUnavailable) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $finfoUnavailable = $finfo === false;
+    }
+    $mime = $finfo !== false && $finfo !== null ? finfo_file($finfo, $file) : false;
+    if (is_string($mime)) {
+        if (str_starts_with($mime, 'image/')) return 'pictures';
+        if (str_starts_with($mime, 'video/')) return 'videos';
+        if (str_starts_with($mime, 'audio/')) return 'sound';
+        if (in_array($mime, [
+            'application/pdf',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'text/plain',
+        ], true)) {
+            return 'documents';
+        }
+    }
+
+    return 'other';
+}
+
 /**
  * Collect file counts and the newest file without retaining every path.
  *
@@ -490,7 +532,8 @@ function summarizeFiles(
     array &$summary,
     bool $trackLatest = false,
     ?array $repositories = null,
-    bool $isThumbnail = false
+    bool $isThumbnail = false,
+    bool $trackContentTypes = false
 ): void
 {
     global $toIgnore;
@@ -522,6 +565,11 @@ function summarizeFiles(
             $summary['image_count']++;
         }
 
+        if ($trackContentTypes) {
+            $type = getContentType($fullPath);
+            $summary['content_types'][$type]++;
+        }
+
         if ($trackLatest) {
             $mtime = $isThumbnail && $repositories !== null
                 ? commissionMtime($fullPath, $repositories)
@@ -548,7 +596,11 @@ function summarizeFiles(
  *   thumbnails: array{file_count: int, image_count: int, latest_file: ?string, latest_mtime: int}
  * }>
  */
-function getArtistFileIndex(?array $requestedArtists = null, bool $includeLatest = false): array
+function getArtistFileIndex(
+    ?array $requestedArtists = null,
+    bool $includeLatest = false,
+    bool $includeContentTypes = false
+): array
 {
     $repositories = getRepositories();
     $artistFile = __DIR__ . "/levels.json";
@@ -587,13 +639,18 @@ function getArtistFileIndex(?array $requestedArtists = null, bool $includeLatest
     };
 
     $index = $readCache() ?? [];
-    $needsRefresh = static function (array $candidateIndex) use ($requestedArtists, $includeLatest): bool {
+    $needsRefresh = static function (array $candidateIndex) use (
+        $requestedArtists,
+        $includeLatest,
+        $includeContentTypes
+    ): bool {
         foreach ($requestedArtists as $artist) {
             $scannedAt = $candidateIndex[$artist]['scanned_at'] ?? 0;
             if (
                 !is_int($scannedAt)
                 || time() - $scannedAt >= FILE_INDEX_TTL
                 || ($includeLatest && ($candidateIndex[$artist]['latest_ready'] ?? false) !== true)
+                || ($includeContentTypes && ($candidateIndex[$artist]['content_types_ready'] ?? false) !== true)
             ) {
                 return true;
             }
@@ -636,7 +693,23 @@ function getArtistFileIndex(?array $requestedArtists = null, bool $includeLatest
             'latest_file' => null,
             'latest_mtime' => 0,
         ];
-        summarizeFiles($repositories["commissions"] . $artist, $commissionSummary, $includeLatest);
+        if ($includeContentTypes) {
+            $commissionSummary['content_types'] = [
+                'pictures' => 0,
+                'videos' => 0,
+                'documents' => 0,
+                'sound' => 0,
+                'other' => 0,
+            ];
+        }
+        summarizeFiles(
+            $repositories["commissions"] . $artist,
+            $commissionSummary,
+            $includeLatest,
+            null,
+            false,
+            $includeContentTypes
+        );
         summarizeFiles(
             $repositories["thumbs"] . $artist,
             $thumbnailSummary,
@@ -647,6 +720,7 @@ function getArtistFileIndex(?array $requestedArtists = null, bool $includeLatest
         $index[$artist] = [
             'scanned_at' => time(),
             'latest_ready' => $includeLatest,
+            'content_types_ready' => $includeContentTypes,
             'commissions' => $commissionSummary,
             'thumbnails' => $thumbnailSummary,
         ];
