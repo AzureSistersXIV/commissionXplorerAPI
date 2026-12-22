@@ -423,6 +423,17 @@ function runTests(): void
     assertSameValue(200, $status, 'artworks.php accepts a GET JSON body');
     assertTrue(is_file($artistCacheFiles[0]), 'artworks.php does not evict unrelated artist response caches');
     assertSameValue(1, count(jsonResponse($body)), 'artworks.php lists artist commission files');
+    $artworkListing = jsonResponse($body);
+    $listingProbe = $commissionsRoot . '/Level0/cache-probe.jpg';
+    writeTestImage($listingProbe);
+    [, $cachedBody] = requestApi('artworks.php', 'GET', ['artist' => 'Level0']);
+    assertSameValue(
+        $artworkListing,
+        jsonResponse($cachedBody),
+        'artworks.php reuses the full-list snapshot instead of rescanning changed files'
+    );
+    unlink($listingProbe);
+    clearArtworkListingCache();
 
     [$status, $body] = requestApi('artworks.php?limit=1', 'GET', ['artist' => 'Level1']);
     assertSameValue(200, $status, 'artworks.php accepts an opt-in page size');
@@ -695,6 +706,16 @@ function runProfileTests(string $profile): void
             "Artwork listing: 5,000 files; snapshot %.2f ms; final page %.2f ms\n",
             $listingBuildMs,
             $deepPageMs
+        ));
+        [$fullListStatus, $fullListBody, $fullListMs] = timedRequestApi(
+            'artworks.php?artist=PerfFixture'
+        );
+        assertSameValue(200, $fullListStatus, 'cached full artwork listing succeeds');
+        assertSameValue(5000, count(jsonResponse($fullListBody)), 'cached full listing returns every artwork');
+        assertTrue($fullListMs < 1000, 'cached full artwork listing completes within 1 second');
+        fwrite(STDOUT, sprintf(
+            "Full artwork list: 5,000 files; cached response %.2f ms\n",
+            $fullListMs
         ));
         [$statsStatus, $statsBody, $statsColdMs] = timedRequestApi('stats.php');
         assertSameValue(200, $statsStatus, 'cold stats request succeeds with a large artist collection');

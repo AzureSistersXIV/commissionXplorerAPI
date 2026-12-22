@@ -94,10 +94,12 @@ non-empty artist name. Paths come back in natural order rather than filesystem
 order: numbers compare by value, so `9.jpg` precedes `10.jpg` and `012.jpg`
 precedes `13.jpg`, and subdirectories sort as a group among their siblings.
 
-For large collections, request an optional page with `limit` (1–500). The first
-paginated request builds a temporary listing snapshot; later pages seek directly
-to a byte offset instead of rescanning all previous entries. Pages follow the
-same natural order as the unpaged response.
+Artwork listings use a temporary snapshot for up to 10 minutes, so filesystem
+changes made outside the API may take up to 10 minutes to appear. For large
+collections, request an optional page with `limit` (1–500). The first request
+builds the listing snapshot; later pages seek directly to a byte offset instead
+of rescanning all previous entries. Pages follow the same natural order as the
+unpaged response.
 Continue using the returned opaque `nextCursor` with the same artist and limit:
 
 ```http
@@ -110,8 +112,9 @@ Content-Type: application/json
 Paginated responses have the shape `{"items":[...],"nextCursor":"...","hasMore":true}`.
 The cursor is `null` on the final page and is tied to its artist and listing
 snapshot; restart pagination if the snapshot expires. If `limit` is omitted,
-the endpoint retains its legacy response shape: a full array of paths. A
-cursor without a limit or a malformed cursor returns HTTP 400.
+the endpoint retains its legacy response shape: a full array of paths, served
+from the same snapshot. A cursor without a limit or a malformed cursor returns
+HTTP 400.
 
 Cacheable GET endpoints return an `ETag` and honor `If-None-Match` with HTTP
 304 when the response has not changed. For artwork requests, use the `artist`

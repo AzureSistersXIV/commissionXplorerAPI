@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 header("Access-Control-Allow-Origin: *");
 header('Content-Type: application/json; charset=utf-8');
 
-// Include utility functions (must provide getRepositories() and collectFilesSorted())[cite: 2]
+// Include utility functions for repository and artwork listing access.
 require_once "./utilitaires.php";
 
 /**
@@ -50,10 +50,16 @@ if (!$hasLimit && $rawCursor !== false) {
 }
 
 if (!$hasLimit) {
-    // Natural order, so "9.jpg" and "012.jpg" land before "13.jpg" regardless of
-    // the order the filesystem happens to return them in.
-    $files = is_dir($path) ? collectFilesSorted($path) : [];
-    sendJsonResponse($files, array_key_exists('artist', $_GET));
+    $listing = getArtworkListing($artist, $path);
+    $page = readArtworkListingPage(
+        $listing['file'],
+        $listing['manifest'],
+        $listing['lock'],
+        $listing['version'],
+        0,
+        PHP_INT_MAX
+    );
+    sendJsonResponse($page['items'], array_key_exists('artist', $_GET));
 }
 
 if (
